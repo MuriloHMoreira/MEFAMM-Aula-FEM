@@ -1,0 +1,22 @@
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  src: url("./fontes/AtkinsonHyperlegible-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  src: url("./fontes/AtkinsonHyperlegible-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root,
+.marimo {
+  --marimo-text-font: "Atkinson Hyperlegible";
+  --marimo-heading-font: "Atkinson Hyperlegible";
+  --font-sans: "Atkinson Hyperlegible", sans-serif;
+}
