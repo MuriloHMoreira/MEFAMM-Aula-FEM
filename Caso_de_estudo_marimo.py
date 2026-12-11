@@ -19,12 +19,40 @@ app = marimo.App(
 
 
 @app.cell(hide_code=True)
-def _():
+def _(np):
     import marimo as mo
     import matplotlib as mpl
     import uuid as _uuid
     import markdown as _markdown
 
+
+    def matriz_latex(M, nome=None, unidade=None, casas=3, expoente=None):
+        """Exibe um array NumPy como matriz LaTeX, com fator 10^n em evidência."""
+        M = np.atleast_2d(np.asarray(M, dtype=float))
+        escala, prefixo = 1.0, ""
+        if np.any(M):
+            expoente = int(np.floor(np.log10(np.max(np.abs(M)))))
+            if abs(expoente) >= 3:
+                escala, prefixo = 10.0**expoente, rf"10^{{{expoente}}}"
+
+        def fmt(v):
+            return "0" if v == 0 else f"{v:.{casas}f}".replace(".", "{,}")
+
+        corpo = r" \\ ".join(" & ".join(fmt(v / escala) for v in linha) for linha in M)
+        tex = (f"{nome} = " if nome else "") + prefixo + r"\begin{bmatrix}" + corpo + r"\end{bmatrix}"
+        if unidade:
+            tex += rf"\ \mathrm{{{unidade}}}"
+        return mo.md(f"$${tex}$$")
+
+    mo.matrix = matriz_latex
+
+    def vetor_latex(v, nome=None, unidade=None, casas=3, expoente=None, linha=False):
+        """Exibe um vetor NumPy como vetor coluna (ou linha) em LaTeX."""
+        v = np.asarray(v, dtype=float).ravel()
+        M = v[None, :] if linha else v[:, None]
+        return matriz_latex(M, nome, unidade, casas, expoente)
+
+    mo.vector = vetor_latex
 
     def _inline(texto):
         html = _markdown.markdown(texto).strip()
@@ -107,7 +135,7 @@ def _(mo):
     def slide(cab, *partes, embaixo=False):
         return mo.vstack([*partes, cab] if embaixo else [cab, *partes])
 
-    return DEV, INTRO, secao, slide
+    return DEV, INTRO, PERS, secao, slide
 
 
 @app.cell
@@ -429,7 +457,7 @@ def _(mo):
         start=1,
         stop=10,
         step=1,
-        value=5,
+        value=1,
         show_value=True,
         label="Número de elementos: ",
     )
@@ -1176,7 +1204,6 @@ def _(h4, mo, mpl, plt, slide):
     $$
     ''') ])
 
-
     return
 
 
@@ -1266,14 +1293,10 @@ def _(mo):
     $$
     """)
 
-    return
-
 
 @app.cell
 def _(h4, mo, slide):
     mo.vstack([slide(h4), mo.md(r"""**Um elemento finito se comporta de maneira análoga!**""")])
-
-    return
 
 
 @app.cell
@@ -1413,20 +1436,16 @@ def _(h4, mo, slide):
     u(x) = u_2 + \frac{{u_3 - u_2}}{{L}}\,x \tag{{19}}
     $$""")])
 
-    return
-
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    **Lembramos que a deformação é dada por:**
+    Lembramos que a deformação, $\epsilon$ é dada por:
 
     $$
     \epsilon = \frac{{du}}{{dx}} \tag{{20}}
     $$
     """)
-
-    return
 
 
 @app.cell(hide_code=True)
@@ -1441,9 +1460,9 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    **Pela lei de Hooke, temos:** $\sigma = E\,\epsilon$.
+    Pela lei de Hooke, temos: $\sigma = E\,\epsilon$
 
-    **Substituindo...**
+    Substituindo...
 
     $$
     \sigma = E\left(\frac{u_3 - u_2}{L}\right) \tag{22}
@@ -1459,8 +1478,6 @@ def _(h4, mo, slide):
     $$
     \frac{N}{A} = E\left(\frac{u_3 - u_2}{L}\right) \tag{{23}}
     $$""").style({"--eq-gap": "-0.5em"})])
-
-    return
 
 
 @app.cell
@@ -1498,7 +1515,7 @@ def _(mo, mpl, plt):
 
     mo.vstack([mo.md(r"""
     Lembremos que o elemento está em equilíbrio!
-    """), mo.center(_fig_e2), mo.md('Logo, temos $P_2 = -N$ **e** $P_3 = N$')])
+    """), mo.center(_fig_e2), mo.md('Logo, temos $P_2 = -N$ e $P_3 = N$')])
 
 
 @app.cell
@@ -1595,8 +1612,6 @@ def _(h4, mo, slide):
     Voltando ao sistema de equações lineares dos deslocamentos do elemento finito, temos:
     """).style({"--eq-gap": "-0.5em"})])
 
-    return
-
 
 @app.cell(hide_code=True)
 def _(mo):
@@ -1639,70 +1654,49 @@ def _(DEV, mo, secao, slide):
 
 
     mo.vstack([slide(h5), mo.md(r"""
-    Num problema de elementos finitos, estamos buscando encontrar os valores nodais do deslocamento $u_i$ que satisfazem a equação global de equilíbrio, de forma que possamos encontrar o deslocamento em qualquer ponto do domínio.
+    Num problema de FEM, estamos buscando encontrar os <mark>valores nodais do deslocamento $u_i$</mark> que satisfazem a equação global de equilíbrio, de forma que possamos encontrar $u_h(x)$ em qualquer ponto do domínio.
     """).style({"--eq-gap": "-0.5em"})])
+    return (h5,)
 
-    return
 
-
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    ### 2.3.3. Montagem e condições de contorno
-
-    Na montagem, somamos cada contribuição local nas posições dos seus nós globais. Por exemplo, para dois elementos consecutivos, com $k_e=EA/L_e$:
-
-    $$
-    \mathbf{K}=
-    \begin{bmatrix}
-    k_0&-k_0&0\\
-    -k_0&k_0+k_1&-k_1\\
-    0&-k_1&k_1
-    \end{bmatrix} \tag{18}
-    $$
-
-    A carga distribuída axial $q(x)$ também é convertida em forças nodais equivalentes, integrando as funções de forma. Para $q$ constante:
-
-    $$
-    \mathbf{f}_q^{(e)}=\int_0^{L_e}
-    \begin{bmatrix}\widetilde{\phi}_0\\\widetilde{\phi}_1\end{bmatrix}q\,dX
-    =\frac{qL_e}{2}\begin{bmatrix}1\\1\end{bmatrix} \tag{19}
-    $$
-
-    A montagem resulta em $\mathbf{K}\mathbf{u}=\mathbf{F}$ nos graus de liberdade livres. Uma condição de deslocamento, como $u_0=0$ no engaste, elimina o movimento rígido. A reação no apoio é obtida por $\mathbf{R}=\mathbf{K}\mathbf{u}-\mathbf{F}$; ela não deve ser confundida com a força externa prescrita.
+    Assim, precisamos combinar as contribuições de cada elemento na matriz global, considerando a posição de seus nós globais, e as propriedades físicas e geométricas de cada elemento.
     """)
 
 
-@app.cell
+@app.cell(hide_code=True)
+def _(mo, plt):
+    _fig = plt.figure(figsize=(8, 2))
+
+    plt.plot([0, 1, 2], [0, 0, 0], '-o', color='k', lw=4, zorder=-1)
+
+    # Label dos elementos
+    for _e in range(2):
+        plt.text((_e + 0.5), 0.01, f"Elemento {_e}", ha='center', color='k')
+
+    # Label dos nós
+    for _i in range(3):
+        plt.text(_i, -0.02, f"Nó {_i}", ha='center', color='orangered')
+
+    plt.yticks([])
+
+    mo.vstack([mo.md(r"""Considere a malha de dois elementos abaixo:
+ 
+    """), mo.hstack([_fig, mo.md(r"""$$
+    \mathbf{K}^{(0)}=\begin{bmatrix}k_0&-k_0\\-k_0&k_0\end{bmatrix} \tag{29}
+    $$
+    """), mo.md(r"""$$
+    \mathbf{K}^{(1)}=\begin{bmatrix}k_1&-k_1\\-k_1&k_1\end{bmatrix} \tag{30}
+    $$
+    """)], widths=[1.3, 1, 1], justify="start")])
+
+
+@app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Para um elemento de comprimento $L_e$, área e módulo constantes, interpolamos o deslocamento pelos valores nos dois nós locais:
-
-    $$
-    u_h^{(e)}(X)=u_0^{(e)}\left(1-\frac{X}{L_e}\right)+u_1^{(e)}\frac{X}{L_e} \tag{15}
-    $$
-
-    A deformação e a força normal de tração são constantes dentro desse elemento:
-
-    $$
-    \varepsilon^{(e)}=\frac{du_h^{(e)}}{dX}
-    =\frac{u_1^{(e)}-u_0^{(e)}}{L_e}, \qquad
-    N^{(e)}=EA\varepsilon^{(e)} \tag{16}
-    $$
-
-    As forças nodais internas equilibradas são $(-N^{(e)},N^{(e)})$. Portanto:
-
-    $$
-    \mathbf{k}^{(e)}\mathbf{u}^{(e)}=\mathbf{f}_{\mathrm{int}}^{(e)}, \qquad
-    \mathbf{k}^{(e)}=\frac{EA}{L_e}
-    \begin{bmatrix}1&-1\\-1&1\end{bmatrix} \tag{17}
-    $$
-
-    Um deslocamento rígido igual nos dois nós não produz deformação nem força interna. Por isso, a matriz de um elemento isolado é singular.
-
-    ### 2.3.3. Montagem e condições de contorno
-
-    Na montagem, somamos cada contribuição local nas posições dos seus nós globais. Por exemplo, para dois elementos consecutivos, com $k_e=EA/L_e$:
+    Na montagem, somamos cada contribuição local nas posições dos seus nós globais. Por exemplo, para a malha acima, com rigidez $K_e=EA/L_e$, a matriz de rigidez global é dada por:
 
     $$
     \mathbf{K}=
@@ -1710,18 +1704,39 @@ def _(mo):
     k_0&-k_0&0\\
     -k_0&k_0+k_1&-k_1\\
     0&-k_1&k_1
-    \end{bmatrix} \tag{18}
+    \end{bmatrix} \tag{31}
     $$
+    """)
 
-    A carga distribuída axial $q(x)$ também é convertida em forças nodais equivalentes, integrando as funções de forma. Para $q$ constante:
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Note que para o segundo nó (2ª linha e 2ª coluna), temos a contribuição dos dois elementos conectados a este nó, a componente da matriz de rigidez do elemento 1, $k_1$ e a componente da matriz de rigidez do elemento 2, $k_2$.
+    """)
+
+
+@app.cell(hide_code=True)
+def _(h5, mo, slide):
+    mo.vstack([slide(h5), mo.md(r"""
+    Para o caso com uma carga distribuída axial $q(x)$, esta também é convertida em forças nodais equivalentes, integrando as funções de forma. Para $q$ constante isso resulta em:
 
     $$
     \mathbf{f}_q^{(e)}=\int_0^{L_e}
     \begin{bmatrix}\widetilde{\phi}_0\\\widetilde{\phi}_1\end{bmatrix}q\,dX
-    =\frac{qL_e}{2}\begin{bmatrix}1\\1\end{bmatrix} \tag{19}
+    =\frac{qL_e}{2}\begin{bmatrix}1\\1\end{bmatrix} \tag{32}
     $$
+    """).style({"--eq-gap": "-0.5em"})])
 
-    A montagem resulta em $\mathbf{K}\mathbf{u}=\mathbf{F}$ nos graus de liberdade livres. Uma condição de deslocamento, como $u_0=0$ no engaste, elimina o movimento rígido. A reação no apoio é obtida por $\mathbf{R}=\mathbf{K}\mathbf{u}-\mathbf{F}$; ela não deve ser confundida com a força externa prescrita.
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    A montagem resulta no sistema linear global:
+
+    $$
+    \mathbf{K}\mathbf{u}=\mathbf{F} \tag{33}
+    $$
     """)
 
 
@@ -1734,12 +1749,18 @@ def _(mo):
         value=1,
         show_value=True,
         label="Número de elementos",
+        debounce=True
     )
     return (n_assembly,)
 
 
-@app.cell(hide_code=True)
-def _(A, E, L, mo, n_assembly, np, plt):
+@app.cell
+def _(A, E, L, h5, mo, n_assembly, np, plt, slide):
+    _cores = ['navy', 'dodgerblue', 'orangered', 'coral', 'goldenrod']
+
+    def _cor(_e):
+        return _cores[_e % len(_cores)]
+
     _n = n_assembly.value
     _nos = np.linspace(0, L, _n + 1)
     _rigidez_elemento = E * A / (L / _n)
@@ -1752,7 +1773,7 @@ def _(A, E, L, mo, n_assembly, np, plt):
             for _j in range(2):
                 _global[_e + _i, _e + _j] += _local[_i, _j]
                 _termos[_e + _i][_e + _j].append(
-                    rf"k_{{{_i}{_j}}}^{{({_e})}}"
+                    rf"\textcolor{{{_cor(_e)}}}{{k_{{{_i}{_j}}}^{{({_e})}}}}"
                 )
 
     _simbolica = r" \\ ".join(
@@ -1766,57 +1787,116 @@ def _(A, E, L, mo, n_assembly, np, plt):
     _deslocamentos = r" \\ ".join(rf"u_{{{_i}}}" for _i in range(_n + 1))
     _forcas = r" \\ ".join(rf"F_{{{_i}}}" for _i in range(_n + 1))
 
-    _fig, _ax = plt.subplots(figsize=(8, 2.2))
+    _fig, _ax = plt.subplots(figsize=(8, 1.4))
     for _e in range(_n):
-        _ax.plot(_nos[_e:_e + 2], [0, 0], color=f'C{_e}', lw=3)
-        _ax.text((_nos[_e] + _nos[_e + 1]) / 2, 0.04, str(_e),
-                 ha='center', color=f'C{_e}')
-    _ax.plot(_nos, np.zeros_like(_nos), 'o', color='orangered', ms=8, zorder=10)
+        _ax.plot(_nos[_e:_e + 2], [0, 0], color=_cor(_e), lw=3)
+        _ax.text((_nos[_e] + _nos[_e + 1]) / 2, 0.04, 'Elemento ' + str(_e),
+                 ha='center', color=_cor(_e))
+    _ax.plot(_nos, np.zeros_like(_nos), 'o', color='black', ms=8, zorder=10)
     for _i, _no in enumerate(_nos):
-        _ax.text(_no, -0.06, str(_i), ha='center', color='orangered')
+        _ax.text(_no, -0.1, 'Nó ' + str(_i), ha='center', color='black')
     _ax.set(xlabel='$x$ (m)', yticks=[], ylim=(-0.15, 0.15))
     _ax.grid(ls=':')
     _fig.tight_layout()
 
-    mo.vstack([
+    mo.vstack([slide(h5),
         mo.md(r"""
-        ### Explore a montagem da matriz de rigidez
-
-        Escolha o número de elementos de uma barra uniforme. Os números em vermelho
-        identificam os nós globais; os demais identificam os elementos. Cada elemento
-        $e$ conecta os nós globais $e$ e $e+1$, correspondentes aos seus nós locais
-        $0$ e $1$.
+        Vamos visualizar a montagem dos elementos para uma malha unidimensional. Escolha o número de elementos da malha abaixo que representa uma barra uniforme:
         """),
-        n_assembly,
-        mo.mpl.interactive(_fig),
+        mo.center(n_assembly),
+        mo.center(mo.mpl.interactive(_fig)),
         mo.md(
             r"Cada componente $k_{ij}^{(e)}$ vem da linha local $i$ e coluna local "
             r"$j$ da matriz do elemento $e$. Na montagem, contribuições que chegam "
             r"à mesma posição global são somadas explicitamente:"
             + "\n\n"
-            + r"$$\mathbf{k}^{(e)} = \begin{bmatrix}"
-            + r"k_{00}^{(e)} & k_{01}^{(e)} \\ k_{10}^{(e)} & k_{11}^{(e)}"
-            + r"\end{bmatrix} = \frac{EA}{L_e}"
-            + r"\begin{bmatrix}1 & -1 \\ -1 & 1\end{bmatrix}, \quad L_e = L/n$$"
-            + "\n\n"
             + r"$$\mathbf{K}\mathbf{u} = \mathbf{F}: \quad \begin{bmatrix}"
             + _simbolica + r"\end{bmatrix}\begin{bmatrix}"
             + _deslocamentos + r"\end{bmatrix} = \begin{bmatrix}"
             + _forcas + r"\end{bmatrix}$$"
-        ),
-        mo.md(
-            f"Usando os dados do cabo do próximo exemplo: $E = {E / 1e9:.0f}$ GPa, "
-            f"$A = {A:.6f}$ m² e $L = {L:.1f}$ m. "
-            f"Para {_n} elemento(s), $L_e = {L / _n:.3f}$ m e "
-            f"$EA/L_e = {_rigidez_elemento:.3e}$ N/m. "
-            "Os valores abaixo estão arredondados:\n\n"
-            + r"$$\mathbf{K} = 10^8\begin{bmatrix}"
-            + _numerica + r"\end{bmatrix}\ \mathrm{N/m}$$"
-            + "\n\nA matriz exibida é a matriz global **antes** de aplicar "
-            "condições de contorno; portanto, ainda é singular. Na equação completa, "
-            "$\\mathbf{F}$ inclui também as reações nos graus de liberdade restringidos."
-        ),
+        ).style({"--eq-gap": "-0.5em"}),
     ])
+
+
+@app.cell(hide_code=True)
+def _(DEV, mo, secao, slide):
+    h6 = secao("2.3", "Condições de contorno", "", *DEV)
+
+
+    mo.vstack([slide(h6), mo.md(r"""
+
+    Para poder determinar uma solução única para o campo de deslocamentos é necessário impor **condições de contorno**. 
+    """).style({"--eq-gap": "-0.5em"})])
+    return (h6,)
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    Para uma barra livre, não há restrição de deslocamento, e a solução não é única: qualquer translação rígida da barra satisfaz a equação de equilíbrio.
+    """)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    No caso de uma barra engastada, o deslocamento do nó do engaste é conhecido e igual a zero, $u_0=0$, e isso reduz o sistema de equações global:
+
+    $$
+    \begin{bmatrix}
+    k_0&-k_0&0\\
+    -k_0&k_0+k_1&-k_1\\
+    0&-k_1&k_1
+    \end{bmatrix}
+    \begin{bmatrix}
+    0
+    \\
+    u_1
+    \\
+    u_2
+    \end{bmatrix}=
+    \begin{bmatrix}
+    F_0
+    \\
+    F_1
+    \\
+    F_2
+    \end{bmatrix}
+    \tag{33}
+    $$
+    """)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Logo:
+
+    $$
+    \begin{bmatrix}
+    k_0+k_1&-k_1\\
+    -k_1&k_1
+    \end{bmatrix}
+    \begin{bmatrix}
+    u_1
+    \\
+    u_2
+    \end{bmatrix}=
+    \begin{bmatrix}
+    F_1
+    \\
+    F_2
+    \end{bmatrix}
+    \tag{33}
+    $$
+    """)
+
+
+@app.cell
+def _(h6, mo, slide):
+    mo.vstack([slide(h6), mo.md(r"""
+    Vamos explorar as diferentes condições de contorno para uma barra unidimensional:
+    """).style({"--eq-gap": "-0.5em"})])
 
 
 @app.cell(hide_code=True)
@@ -1840,11 +1920,14 @@ def _(condicao_barra, mo, np, plt):
             " & ".join(f"{_v:.2f}" for _v in _linha) for _linha in _matriz
         ) + r"\end{bmatrix}")
 
+    def _latex_vetor(_indices, _simbolo="u"):
+        return (r"\begin{bmatrix}" + r" \\ ".join(
+            rf"{_simbolo}_{{{_i}}}" for _i in _indices
+        ) + r"\end{bmatrix}")
+
     _introducao = mo.md(
-        "### Explore as condições de contorno\n\n"
         "Barra ilustrativa com dois elementos, $k_e=10$ N/m e força aplicada "
-        "$F_2=10$ N. O vetor abaixo contém apenas as forças externas aplicadas; "
-        "as reações são calculadas depois."
+        "$F_2=10$ N."
         + "\n\n"
         + r"$$\mathbf K=" + _latex_matriz(_K)
         + r"\ \mathrm{N/m},\qquad \mathbf F_{\mathrm{aplicada}}="
@@ -1852,10 +1935,7 @@ def _(condicao_barra, mo, np, plt):
     )
     if condicao_barra.value == "Livre":
         _resultado = mo.md(
-            "**Barra livre:** nenhum deslocamento foi prescrito. A matriz tem "
-            f"posto {np.linalg.matrix_rank(_K)} de 3: a translação rígida "
-            "não é restringida. Além disso, a força resultante é 10 N; portanto "
-            "não existe equilíbrio estático para este carregamento."
+            r"**Barra livre:** nenhum deslocamento foi prescrito, então nada impede que a barra inteira se desloque como corpo rígido. Um deslocamento uniforme $u_0 = u_1 = u_2$ não deforma nenhum elemento e, por isso, não gera força: $\mathbf{K}[1,\,1,\,1]^T = \mathbf{0}$. A matriz $\mathbf{K}$ é, portanto, singular e não pode ser invertida. Aqui $\sum F_i = 10$ N $\neq 0$: logo a barra não ficaria em repouso, ela aceleraria. Esse problema não tem solução estática."
         )
         _conteudo = mo.vstack([_introducao, condicao_barra, _resultado])
     else:
@@ -1864,13 +1944,16 @@ def _(condicao_barra, mo, np, plt):
         _livres = np.array([i for i in range(3) if i not in _restritos])
         _u = np.zeros(3)
         if condicao_barra.value == "Deslocamento imposto":
-            _u[2] = 1.0
+            _u[0] = 1.0
+            _u[2] = 2.0
         _K_ll = _K[np.ix_(_livres, _livres)]
         _lado_direito = _F[_livres] - _K[np.ix_(_livres, _restritos)] @ _u[_restritos]
         _u[_livres] = np.linalg.solve(_K_ll, _lado_direito)
         _reacoes = _K @ _u - _F
         _prescritos = ", ".join(rf"$u_{_i}={_u[_i]:.2f}$ m" for _i in _restritos)
-        _indices = ", ".join(str(_i) for _i in _livres)
+        _nomes = [rf"$u_{{{_i}}}$" for _i in _livres]
+        _indices = (", ".join(_nomes[:-1]) + " e " + _nomes[-1]
+                if len(_nomes) > 1 else _nomes[0])
         _fig, _ax = plt.subplots(figsize=(7, 2.8))
         _ax.plot([0, 1, 2], _u, 'o-', color='C0', label='Deslocamento')
         _ax.plot(_restritos, _u[_restritos], 's', color='orangered', ms=8,
@@ -1879,110 +1962,40 @@ def _(condicao_barra, mo, np, plt):
         _ax.grid(ls=':')
         _ax.legend()
         _fig.tight_layout()
-        _resultado = mo.md(
-            f"Deslocamentos prescritos: {_prescritos}. Graus de liberdade livres: {_indices}. "
-            "O sistema reduzido inclui o efeito dos deslocamentos prescritos:\n\n"
-            + r"$$\mathbf K_{ll}\mathbf u_l="
-            + r"\mathbf F_l-\mathbf K_{lr}\mathbf u_r:\qquad "
-            + _latex_matriz(_K_ll) + _latex_matriz(_u[_livres, None])
+        _sistema = mo.md(
+            r"$$" + _latex_matriz(_K_ll) + _latex_vetor(_livres)
             + "=" + _latex_matriz(_lado_direito[:, None]) + r"$$"
-            + "\n\n"
-            + r"$$\mathbf u=" + _latex_matriz(_u[:, None]) + r"\ \mathrm{m},\qquad "
-            + r"\mathbf R=\mathbf K\mathbf u-\mathbf F_{\mathrm{aplicada}}="
-            + _latex_matriz(_reacoes[:, None]) + r"\ \mathrm{N}$$"
-            + "\n\nAs reações são não nulas apenas nos nós restringidos "
-            "(salvo arredondamento)."
         )
-        _conteudo = mo.vstack([_introducao, condicao_barra, _resultado, mo.mpl.interactive(_fig)])
+        _respostas = mo.md(
+            r"$$" + r",\qquad ".join(
+                rf"u_{{{_i}}} = {_u[_i]:.2f}\ \mathrm{{m}}" for _i in _livres
+            ) + r"$$"
+        )
+        _resultado = mo.md(
+            fr"Deslocamentos prescritos: {_prescritos}. Graus de liberdade livres: {_indices}. ")
+        _conteudo = mo.vstack([_introducao, condicao_barra, _resultado, mo.hstack([mo.mpl.interactive(_fig), mo.vstack([_sistema, _respostas], align="center")], widths='equal')])
     _conteudo
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    # 3. Exemplo 1: cabo de aço sob força concentrada na extremidade
-    """)
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    Consideramos um cabo reto de seção constante, elástico linear, engastado em $x=0$, com $x$ positivo para baixo. Desprezamos o peso próprio neste primeiro caso. A força $P$ atua na extremidade livre. A solução analítica é:
-
-    $$
-    u(x)=\frac{Px}{EA}, \qquad N(x)=P, \qquad \sigma(x)=\frac{P}{A} \tag{20}
-    $$
+    # 3. Exemplos numéricos
     """)
 
 
 @app.cell
-def _(np):
-    # Dados em unidades SI
-    r = 20 / 1000  # Raio do cabo (m)
-    L = 2.0  # Comprimento (m)
-    A = np.pi * r**2  # Área da seção (m²)
-    E = 200e9  # Módulo de Young (Pa)
-    P = 10e3  # Força concentrada na extremidade (N)
-    rho, g = 7850, 9.81  # Densidade (kg/m³) e gravidade (m/s²)
-    n_el = 4  # Número de elementos lineares
-    return A, E, L, P, g, n_el, r, rho
+def _(PERS, mo, secao, slide):
+    h7 = secao("3.1", "Exemplo 1: cabo de aço sob força concentrada na extremidade", "󱦹", *PERS)
 
 
-@app.cell
-def _(L, np, plt, r):
-    # Discretização dos ângulos e da altura (eixo Z)
-    theta = np.linspace(0, 2 * np.pi, 100)
-    z = np.linspace(0, L, 100)
-    Theta, Z = np.meshgrid(theta, z)
+    mo.vstack([slide(h7), mo.md(r"""
 
-    # Equações paramétricas para a superfície lateral do cilindro
-    X = r * np.cos(Theta)
-    Y = r * np.sin(Theta)
+    Consideramos um cabo de seção constante, com comportamento linear elástico, engastado em $x=0$, com $x$ positivo para baixo. 
 
-    # Criação da figura e do eixo 3D
-    _fig = plt.figure(figsize=(10, 6))
-    _ax = _fig.add_subplot(111, projection='3d')
-
-    # 1. Plotagem da superfície lateral do cilindro
-    _ax.plot_surface(X, Y, Z, color='dodgerblue', alpha=0.85)
-
-    # Criação das malhas para as tampas (inferior e superior)
-    r_grid = np.linspace(0, r, 20)
-    R_grid, Theta_grid = np.meshgrid(r_grid, theta)
-    X_cap = R_grid * np.cos(Theta_grid)
-    Y_cap = R_grid * np.sin(Theta_grid)
-
-    # 2. Tampa no engaste (z = 0)
-    Z_bottom = np.zeros_like(X_cap)
-    _ax.plot_surface(X_cap, Y_cap, Z_bottom, color='gray', alpha=1)
-
-    # 3. Tampa superior (em z = L)
-    Z_top = np.full_like(X_cap, L)
-    _ax.plot_surface(X_cap, Y_cap, Z_top, color='dodgerblue', edgecolor='none', lw=0, alpha=1, antialiased=False)
-
-    # Rótulos e título
-    _ax.set_xlabel('Eixo X (m)')
-    _ax.set_ylabel('Eixo Y (m)')
-    _ax.set_zlabel('Eixo Z (m)')
-    _ax.set_title(f'Representação 3D do Cabo\nRaio: {r} m | Comprimento: {L} m')
-
-    # Ajuste da proporção dos eixos para melhor visualização de objetos longos
-    _ax.set_box_aspect([1, 1, L/(2*r) / 10])
-    _ax.invert_zaxis()  # A coordenada cresce para baixo, como no esquema 2D
-    # Exibir o gráfico
-    _fig
-
-
-@app.cell
-def _(Basis, ElementLineP1, L, MeshLine, n_el, np):
-    # Definição da malha e do elemento
-
-    # MeshLine: malha unidimensional. Recebe as coordenadas dos nós (aqui, n_el+1 pontos de 0 a L).
-    # Sem argumento, ela criaria uma malha em [0, 1].
-    m = MeshLine(np.linspace(0, L, n_el + 1))
-    e = ElementLineP1()
-    basis = Basis(m, e)
-    return basis, m
+    Vamos desprezar o peso do cabo neste primeiro caso e considerar apenas a ação da força $P$ atuando na sua extremidade livre: 
+    """).style({"--eq-gap": "-0.5em"})])
+    return (h7,)
 
 
 @app.cell
@@ -2008,8 +2021,9 @@ def _(np):
 
 
 @app.cell
-def _(L, m, plot_mesh, plt):
+def _(L, MeshLine, mo, n_el, np, plot_mesh, plt):
     _fig, _ax = plt.subplots(figsize=(3, 6))
+    m = MeshLine(np.linspace(0, L, n_el + 1))
     plot_mesh(m, _ax)
 
     _ax.axhline(0, color="k", lw=4, zorder=-1)                        # teto (engaste)
@@ -2024,140 +2038,287 @@ def _(L, m, plot_mesh, plt):
     for s in ("top", "right", "bottom"):
         _ax.spines[s].set_visible(False)
 
-    plt.title("Caso 1: Cabo engastado com força na\nponta sem efeito da gravidade")
-    _fig
+
+
+
+
+    mo.hstack([mo.center(_fig), mo.md(r"""
+
+    | Parâmetro | Símbolo | Valor |
+    |---|:---:|---:|
+    | Raio do cabo | $r$ | 20 mm |
+    | Comprimento | $L$ | 2,0 m |
+    | Área da seção | $A = \pi r^2 \quad$ | $1{,}25 \times 10^{-3}$ m² |
+    | Módulo de Young | $E$ | 200 GPa |
+    | Força na extremidade | $P$ | 10 kN |
+    | Densidade | $\rho$ | 7850 kg/m³ |
+    | Gravidade | $g$ | 9,81 m/s² |
+
+    """)], widths=[1, 1])
+    return (m,)
+
+
+@app.cell(hide_code=True)
+def _(h7, mo, slide):
+    mo.vstack([slide(h7), mo.md(r"""
+
+    A solução analítica é dada por:
+
+    $$
+    u(x)=\frac{Px}{EA}, \qquad N(x)=P, \qquad \sigma(x)=\frac{P}{A} \qquad (34)
+    $$
+    """).style({"--eq-gap": "-0.5em"})])
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    $$
+    u(x)=\frac{10 . 10^3 \ .\  x}{200 . 10^9 \ . \ 1.25 . 10^{-3}} \tag{35}
+    $$
+    """)
 
 
 @app.cell
-def _(A, BilinearForm, E, P, asm, basis, condense, m, np, plt, solve):
-    # Forma fraca axial: integral de EA * du/dx * dv/dx.
-    @BilinearForm
-    def rigidez(u, v, w):
-        return E * A * u.grad[0] * v.grad[0]
-
-    K = asm(rigidez, basis)  # Monta a matriz de rigidez global
-    F_ponta = np.zeros(basis.N)
-    F_ponta[-1] = P  # Aplica a força concentrada no nó livre
-    apoio = np.array([0])  # Deslocamento prescrito u(0) = 0
-    u_ponta = solve(*condense(K, F_ponta, D=apoio))
-    reacao_ponta = (K @ u_ponta - F_ponta)[0]
-    x_nos = m.p[0]
+def _(A, E, L, P, mo, n_el, np, plt):
+    x_nos = np.linspace(0, L, n_el + 1)
     u_exato_ponta = P * x_nos / (E * A)
-
-    print('Matriz global K (N/m):\n', K.toarray())
-    print('Vetor de forças F (N):', F_ponta)
-    print('Deslocamentos nodais (mm):', u_ponta * 1000)
-    print(f'Reação no engaste: {reacao_ponta:.2f} N')
-    print(f'Deslocamento da ponta: MEF = {u_ponta[-1]*1000:.6f} mm; '
-          f'analítico = {u_exato_ponta[-1]*1000:.6f} mm')
-
-    plt.figure()
-    plt.plot(x_nos, u_ponta * 1000, 'o-', label='MEF')
-    plt.plot(x_nos, u_exato_ponta * 1000, '--', label='Analítico')
+    _fig_2, _ax = plt.subplots(figsize=(4.5, 4.5))
+    plt.plot(x_nos, u_exato_ponta * 1000, '-k', lw=2, label='Analítico')
     plt.xlabel('$x$ (m)')
     plt.ylabel('Deslocamento (mm)')
     plt.grid(ls=':')
     plt.legend()
-    plt.gcf()
-    return K, apoio, rigidez, x_nos
+
+    mo.center(_fig_2)
+    return (x_nos,)
+
+
+@app.cell(hide_code=True)
+def _(h7, mo, slide):
+    mo.vstack([slide(h7), mo.md(r"""
+
+    Vamos encontrar a solução pelo método dos elementos finitos:
+    """).style({"--eq-gap": "-0.5em"})])
+
+    return
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    comprimentos_trechos = mo.ui.array([
-        mo.ui.slider(start=0.1, stop=1.0, step=0.1, value=_valor,
-                     show_value=True, label=f"Comprimento {_i} (m)")
-        for _i, _valor in enumerate((0.3, 0.3, 0.4))
-    ])
-    areas_trechos = mo.ui.array([
-        mo.ui.slider(start=1, stop=10, step=0.2, value=_valor,
-                     show_value=True, label=f"Área {_i} (cm²)")
-        for _i, _valor in enumerate((5.8, 5.8, 2.0))
-    ])
-    cargas_trechos = mo.ui.array([
-        mo.ui.slider(start=-400, stop=400, step=10, value=_valor,
-                     show_value=True, label=f"Força no nó {_i} (kN)")
-        for _i, _valor in enumerate((350, -200, 150), start=1)
-    ])
-    return areas_trechos, cargas_trechos, comprimentos_trechos
-
-
-@app.cell(hide_code=True)
-def _(E, areas_trechos, cargas_trechos, comprimentos_trechos, mo, np, plt):
-    _comprimentos = np.array(comprimentos_trechos.value)
-    _areas = np.array(areas_trechos.value) * 1e-4
-    _forcas = np.array([0, *cargas_trechos.value]) * 1000
-    _nos = np.concatenate(([0], np.cumsum(_comprimentos)))
-    _K = np.zeros((4, 4))
-    for _e in range(3):
-        _K[_e:_e + 2, _e:_e + 2] += (
-            E * _areas[_e] / _comprimentos[_e] * np.array([[1, -1], [-1, 1]])
-        )
-    _u = np.zeros(4)
-    _u[1:] = np.linalg.solve(_K[1:, 1:], _forcas[1:])
-    _reacao = (_K @ _u - _forcas)[0]
-    _deformacoes = np.diff(_u) / _comprimentos
-    _tensoes = E * _deformacoes / 1e6
-    _esforcos = E * _areas * _deformacoes / 1000
-    _fig, (_ax_u, _ax_N, _ax_sigma) = plt.subplots(3, 1, figsize=(8, 7),
-                                                   sharex=True)
-    _ax_u.plot(_nos, _u * 1000, 'o-', color='C0')
-    _ax_u.set(ylabel='$u$ (mm)', title='Deslocamentos nodais')
-    _ax_N.stairs(_esforcos, _nos, color='C1', baseline=None)
-    _ax_N.set(ylabel='$N$ (kN)', title='Esforço normal por elemento')
-    _ax_sigma.stairs(_tensoes, _nos, color='C2', baseline=None)
-    _ax_sigma.set(xlabel='$x$ (m)', ylabel=r'$\sigma$ (MPa)',
-                  title='Tensão por elemento')
-    for _ax in (_ax_u, _ax_N, _ax_sigma):
-        for _no in _nos:
-            _ax.axvline(_no, color='gray', ls=':', alpha=0.5)
-        _ax.grid(ls=':')
-    _fig.tight_layout()
-    _valores_u = ", ".join(rf"$u_{_i}={_valor:.3f}$ mm"
-                           for _i, _valor in enumerate(_u * 1000))
-    _valores_elementos = "  \n".join(
-        rf"Elemento {_e}: $N={_esforcos[_e]:.2f}$ kN, "
-        rf"$\varepsilon={_deformacoes[_e]:.5f}$, "
-        rf"$\sigma={_tensoes[_e]:.2f}$ MPa"
-        for _e in range(3)
-    )
-    mo.vstack([
-        mo.md("### Barra com três trechos\n\n"
-              "Modifique os comprimentos, as áreas e as forças nodais. "
-              f"A barra é engastada no nó 0, com $E={E / 1e9:g}$ GPa e comportamento "
-              "linear elástico. Forças positivas apontam para a direita; "
-              "esforço e tensão positivos indicam tração. Os valores iniciais "
-              "correspondem ao exemplo dos slides."),
-        comprimentos_trechos,
-        areas_trechos,
-        cargas_trechos,
-        mo.md(_valores_u + f"  \nReação no nó 0: **{_reacao / 1000:.2f} kN**"
-              + "  \n" + _valores_elementos),
-        mo.mpl.interactive(_fig),
-    ])
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    # 4. Exemplo 2: cabo de aço sob ação do próprio peso
-    """)
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    Mantemos os mesmos dados e o engaste, mas retiramos a força concentrada. A carga distribuída uniforme é $q=\rho Ag$, positiva para baixo. O equilíbrio exige que a força normal de tração seja máxima no engaste e nula na ponta livre; ela **diminui** com a profundidade $x$. A solução analítica é:
-
-    $$
-    N(x)=q(L-x), \qquad
-    u(x)=\frac{q}{EA}\left(Lx-\frac{x^2}{2}\right) \tag{21}
-    $$
+    mo.md("""
+    **1. Definir os parâmetros**
     """)
 
 
 @app.cell
-def _(A, LinearForm, asm, basis, g, np, rho):
+def _(mo, np):
+    # Dados em unidades SI
+    r = 20 / 1000  # Raio do cabo (m)
+    L = 2.0  # Comprimento (m)
+    A = np.pi * r**2  # Área da seção (m²)
+    E = 200e9  # Módulo de Young (Pa)
+    P = 10e3  # Força concentrada na extremidade (N)
+    rho, g = 7850, 9.81  # Densidade (kg/m³) e gravidade (m/s²)
+    n_el = 4  # Número de elementos lineares
+
+    mo.show_code()
+    return A, E, L, P, g, n_el, rho
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    **2. Montar as matrizes locais**
+    """)
+
+
+@app.cell(hide_code=True)
+def _(A, E, L, mo, n_el, np):
+    # Comprimento de cada elemento (malha uniforme)
+    L_e = L / n_el
+
+    # Rigidez axial de um elemento de barra
+    k_i = E * A / L_e
+
+    # Matriz de rigidez local de cada elemento
+    K_locais = []
+    for _e in range(n_el):
+        K_local = k_i * np.array([[ 1, -1],
+                                  [-1,  1]])
+        K_locais.append(K_local)
+
+    mo.show_code()
+    return K_locais, L_e
+
+
+@app.cell
+def _(h7, mo, slide):
+    mo.vstack([slide(h7), mo.md(r"""
+    **2. Montar as matrizes locais**
+    """).style({"--eq-gap": "-0.5em"})])
+
+    return
+
+
+@app.cell
+def _(K_locais, mo):
+    mo.matrix(K_locais[0], 'K^0', 'N/m')
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    **3. Montrar a matriz global**
+    """)
+
+
+@app.cell
+def _(K_locais, mo, np):
+    n_nos = len(K_locais) + 1
+    K = np.zeros((n_nos, n_nos))          # matriz global começa zerada
+
+    for e, K_el in enumerate(K_locais):
+        nos_e = [e, e + 1]                  # conectividade: nós globais do elemento e
+
+        for i in range(2):                # linha local
+            for j in range(2):            # coluna local
+                K[nos_e[i], nos_e[j]] += K_el[i, j]
+
+    mo.matrix(K, 'K', 'N/m')
+    return K, n_nos
+
+
+@app.cell
+def _(h7, mo, slide):
+    mo.vstack([slide(h7), mo.md(r"""
+    **4. Resolver o sistema para encontrar os deslocamentos nodais**
+    """).style({"--eq-gap": "-0.5em"})])
+
+    return
+
+
+@app.cell
+def _(K, P, mo, n_nos, np):
+    # Vetor de forças: P aplicada no último nó
+    F = np.zeros(n_nos)
+    F[-1] = P
+
+    # Condição de contorno: u_0 = 0 (engaste) → removemos a linha e a coluna 0
+    K_red = K[1:, 1:]
+    F_red = F[1:]
+
+    # Resolver K_red · u_red = F_red  →  u_red = K_red⁻¹ · F_red
+    u_h_red = np.linalg.inv(K_red) @ F_red
+
+    # Vetor completo de deslocamentos (incluindo u_0 = 0)
+    u_h = np.zeros(n_nos)
+    u_h[1:] = u_h_red
+    mo.vector(u_h, 'u_h', 'm')
+    return (u_h,)
+
+
+@app.cell
+def _(A, E, L, P, h7, mo, n_nos, np, plt, slide, u_h):
+    # --- Formatação (vírgula decimal) ---
+    def _num(_v, _d=3):                                 # para LaTeX
+        return "0" if _v == 0 else f"{_v:.{_d}f}".replace(".", "{,}")
+
+    def _txt(_v, _d=4):                                 # para texto/tabela
+        return f"{_v:.{_d}f}".replace(".", ",")
+
+    def _sci(_v, _d=3):
+        _exp = int(np.floor(np.log10(abs(_v))))
+        return rf"{_num(_v / 10**_exp, _d)} \times 10^{{{_exp}}}"
+
+    def _mat(_m, _d=3):
+        _m = np.atleast_2d(_m)
+        return (r"\begin{bmatrix}" + r" \\ ".join(
+            " & ".join(_num(_v, _d) for _v in _l) for _l in _m
+        ) + r"\end{bmatrix}")
+
+
+    # Coordenadas dos nós e solução analítica u(x) = Px/EA
+    _x_nos = np.linspace(0, L, n_nos)
+    _x = np.linspace(0, L, 200)
+    _u_analitica = P * _x / (E * A)
+    _u_analitica_nos = P * _x_nos / (E * A)
+    _erro = np.max(np.abs(u_h - _u_analitica_nos))
+
+    # --- Texto da solução ---
+    _tabela = "\n".join(
+        f"| {_i} | {_txt(_x[_i], 2)} | {_txt(u_h[_i] * 1e3, _d=14)} | {_txt(_u_analitica_nos[_i] * 1e3, _d=14)} |"
+        for _i in range(n_nos))
+
+    # Gráfico: x para baixo, como na figura do cabo
+    _fig, _ax = plt.subplots(figsize=(5, 5))
+    _ax.plot(_u_analitica * 1e3, _x, "k-", lw=2, label="Analítica")
+    _ax.plot(u_h * 1e3, _x_nos, "--", color="goldenrod", ms=7, label="MEF")
+    _ax.plot(_u_analitica_nos * 1e3, _x_nos, "o", color="dodgerblue", ms=7, label="Nós")
+    _ax.set(xlabel="$u$ [mm]", ylabel="$x$ [m]", ylim=(L + 0.1, -0.1))
+    _ax.grid(ls=":")
+    _ax.legend(loc="lower left")
+    _fig.tight_layout()
+
+    mo.vstack([
+        slide(h7),
+        mo.md(r"""
+    **5. Comparando as soluções**
+    """).style({"--eq-gap": "-0.5em"}),
+        mo.hstack([
+            mo.center(_fig),
+            mo.vstack([
+                mo.md(r"A solução analítica avaliada nos nós é $u(x_i) = \dfrac{P x_i}{EA}$:"),
+        mo.md(
+            "| Nó | $x$ [m] | $u_h(x_i)$ [mm] | $u(x_i)$ [mm] |\n"
+            "|:---:|---:|---:|---:|\n"
+            + _tabela
+        ),
+                mo.md(
+                    f"Maior diferença nos nós: {_erro:.1e} m, é só erro numérico! "
+                ),
+            ], gap=1),
+        ], widths=[1, 1]),
+    ])
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Novamente, <mark>isso acontece pois estamos aproximando uma função linear com elementos lineares!</mark>
+    """)
+
+
+@app.cell(hide_code=True)
+def _(PERS, mo, secao, slide):
+    h8 = secao(
+        "3.2", "Exemplo 2: cabo de aço sob ação do próprio peso", "󱦹", *PERS
+    )
+
+    mo.vstack(
+        [
+            slide(h8),
+            mo.md(r"""
+
+    Nós vamos manter os **mesmos dados** e a **mesma condição de contorno no deslocamento** (o engaste), mas vamos retirar a força concentrada na ponta. Nós vamos considerar **apenas a força do próprio peso do cabo!**
+    """).style({"--eq-gap": "-0.5em"}),
+        ]
+    )
+    return (h8,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    A carga distribuída uniforme é proporcional a densidade: $q=\rho Ag$, positiva e para baixo. O equilíbrio exige que a força normal de tração seja máxima no engaste e nula na ponta; **diminuindo** com $x$. A solução analítica é:
+
+    """).style({"--eq-gap": "-1em"})
+
+
+@app.cell
+def _(A, Basis, ElementLineP1, LinearForm, asm, g, m, np, rho):
+    basis = Basis(m, ElementLineP1())
+
     # Integra a carga distribuída contra cada função de forma global.
     q = rho * A * g  # Peso por unidade de comprimento (N/m)
 
@@ -2172,32 +2333,140 @@ def _(A, LinearForm, asm, basis, g, np, rho):
 
 
 @app.cell
-def _(F_peso, L, m, np, plot_mesh, plt, q, x_nos):
-    _fig, (ax_carga, ax_normal) = plt.subplots(1, 2, figsize=(8, 6), sharey=True)
-    plot_mesh(m, ax_carga)
-    ax_carga.axhline(0, color='k', lw=4, zorder=-1)  # Teto
-    for x_no, forca in zip(x_nos, F_peso):
-        ax_carga.annotate('', xy=(0, x_no + 0.18), xytext=(0, x_no),
-                          arrowprops=dict(arrowstyle='-|>', color='royalblue', lw=1.8))
-        ax_carga.text(0.04, x_no + 0.09, f'{forca:.2f} N', color='royalblue', fontsize=8)
-    ax_carga.set(xlim=(-0.3, 0.8), ylim=(L + 0.4, -0.2),
-                 ylabel='$x$ (m)', title='Forças nodais equivalentes')
-    ax_carga.set_xticks([])
+def _(A, F_peso, K, L, g, n_nos, np, rho):
+    # Volume e massa do cabo
+    V = A * L                # volume (m³)
+    massa = rho * V          # massa (kg)
 
-    x_diagrama = np.linspace(0, L, 101)
-    normal_exata = q * (L - x_diagrama)
-    ax_normal.plot(normal_exata, x_diagrama, color='darkorange')
-    ax_normal.fill_betweenx(x_diagrama, 0, normal_exata, color='darkorange', alpha=0.2)
-    ax_normal.set(xlabel='$N$ (N)', title='Esforço normal analítico')
-    ax_normal.grid(ls=':')
-    plt.tight_layout()
-    _fig
+    # Peso total do cabo
+    W = massa * g            # peso (N)
+
+    # Força no engaste pelo MEF: R = K·u − F
+    u_peso = np.zeros(n_nos)
+    u_peso[1:] = np.linalg.solve(K[1:, 1:], F_peso[1:])
+    R_peso = K @ u_peso - F_peso
+    return V, W, massa, u_peso
 
 
 @app.cell
-def _(A, E, F_peso, K, L, apoio, condense, np, plt, q, solve, x_nos):
+def _(
+    A,
+    E,
+    F_peso,
+    K,
+    L,
+    L_e,
+    V,
+    W,
+    m,
+    massa,
+    mo,
+    n_nos,
+    np,
+    plot_mesh,
+    plt,
+    q,
+    x_nos,
+):
+    # Solução por MEF e esforço normal em cada elemento: N = EA · du/dx
+    _u_mef = np.zeros(n_nos)
+    _u_mef[1:] = np.linalg.solve(K[1:, 1:], F_peso[1:])
+    _N_mef = E * A * np.diff(_u_mef) / L_e
+    _x_meio = (x_nos[:-1] + x_nos[1:]) / 2
+
+    _fig, (ax_carga, ax_normal) = plt.subplots(1, 2, figsize=(7, 5), sharey=True)
+
+    # --- Esquerda: malha + esforços internos ---
+    plot_mesh(m, ax_carga)
+    ax_carga.axhline(0, color='k', lw=4, zorder=-1)  # Teto
+
+    # for _e in range(n_el):
+    #     _xm = _x_meio[_e]
+    #     # comprimento cresce com N (fora de escala, para as setas pequenas continuarem visíveis)
+    #     _h = L_e * (0.12 + 0.33 * _N_mef[_e] / _N_mef.max())
+    #     for _sinal in (-1, 1):  # par de setas opostas = tração
+    #         ax_carga.annotate('', xy=(0.3, _xm + _sinal * _h), xytext=(0.3, _xm),
+    #                           arrowprops=dict(arrowstyle='-|>', color='darkorange', lw=1.8))
+    #     ax_carga.text(0.36, _xm, f'$N_{_e}$ = {_N_mef[_e]:.1f} N',
+    #                   color='darkorange', fontsize=8, va='center')
+
+    # Reação no engaste (para cima)
+    ax_carga.annotate('', xy=(0, -0.17), xytext=(0, 0),
+                      arrowprops=dict(arrowstyle='-|>', color='k', lw=1.8), zorder=-1)
+    ax_carga.text(0.04, -0.12, f'$R$ = {F_peso.sum():.1f} N', fontsize=8)
+
+    ax_carga.set(xlim=(-0.3, 0.8), ylim=(L + 0.4, -0.25),
+                 ylabel='$x$ (m)', title='Esforços internos (tração)')
+    ax_carga.set_xticks([])
+
+    # --- Direita: diagrama de N ---
+    _x = np.linspace(0, L, 101)
+    _N_exata = q * (L - _x)
+    ax_normal.plot(_N_exata, _x, color='darkorange', label='Analítico')
+    ax_normal.fill_betweenx(_x, 0, _N_exata, color='darkorange', alpha=0.2)
+    # ax_normal.stairs(_N_mef, x_nos, orientation='horizontal', baseline=None,
+    #                  color='goldenrod', lw=2.5, label='MEF')
+    ax_normal.set(xlabel='$N$ (N)', title='Esforço normal')
+    ax_normal.grid(ls=':')
+    ax_normal.legend(loc='lower right', fontsize=8)
+
+    _fig.tight_layout()
+
+    # --- Coluna da direita: solução analítica + tabela ---
+    def _br(_v, _d=2):
+        return f"{_v:.{_d}f}".replace(".", ",")
+
+    _analitica = mo.md(r"""
+    **Solução analítica:**
+    $$
+    N(x) = q\,(L - x)  \tag{36}
+    $$
+
+    $$
+    u(x) = \frac{q}{EA}\left(Lx - \frac{x^2}{2}\right) \tag{37}
+    $$
+    """).style({"--eq-gap": "-0.5em"})
+
+    _tabela = mo.md(f"""
+    | Grandeza | Valor |
+    |---|---:|
+    | Volume $V = AL$ | {_br(V * 1e3, 3)} L |
+    | Massa $m = \\rho V$ | {_br(massa)} kg |
+    | Peso $W = mg = qL$ | {_br(W)} N |
+    """)
+
+    mo.hstack([
+        _fig,
+        mo.vstack([_analitica, _tabela], gap=1, justify="end"),
+    ], widths=[3.5, 2], align="center")
+
+
+@app.cell
+def _(h8, mo, slide):
+    mo.vstack(
+        [
+            slide(h8),
+            mo.md(r"""
+
+    Claramente, agora o deslocamento não é mais linear:
+
+    $$
+    u(x) = \frac{q}{EA}\left(Lx - \frac{x^2}{2}\right) \tag{37}
+    $$
+    """).style({"--eq-gap": "-0.5em"}),
+        ]
+    )
+
+
+    return
+
+
+@app.cell
+def _(A, E, F_peso, K, L, mo, np, plt, q, u_peso, x_nos):
+    apoio = np.array([0])  # Deslocamento prescrito u(0) = 0
+
     # Impõe u(0)=0 e resolve o sistema com o carregamento de peso próprio.
-    u_peso = solve(*condense(K, F_peso, D=apoio))
+    # u_peso = solve(*condense(K, F_peso, D=apoio))
     reacao_peso = (K @ u_peso - F_peso)[0]
     x_fino = np.linspace(0, L, 201)
     u_exato = q / (E * A) * (L * x_fino - x_fino**2 / 2)
@@ -2212,30 +2481,71 @@ def _(A, E, F_peso, K, L, apoio, condense, np, plt, q, solve, x_nos):
           f'analítico = {u_exato_nos[-1]*1000:.6f} mm')
     print(f'Erro máximo nos nós: {np.max(np.abs(u_peso - u_exato_nos)):.3e} m')
 
-    plt.figure()
+    _fig = plt.figure()
     plt.plot(x_fino, u_exato * 1000, label='Analítico')
     plt.plot(x_nos, u_peso * 1000, 'o--', label='MEF linear')
     plt.xlabel('$x$ (m)')
     plt.ylabel('Deslocamento (mm)')
     plt.legend()
     plt.grid(ls=':')
-    plt.gcf()
+    mo.hstack([_fig, mo.md(r"""
+    Neste caso, os deslocamentos nodais coincidem com os analíticos, mas a solução linear por partes não reproduz a curvatura entre os nós
+
+    Isso ocorre porque o esforço normal do MEF é constante em cada elemento e coincide com o valor analítico no seu ponto médio; o diagrama analítico varia continuamente.""")], widths=[1, 1])
 
 
 @app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    Neste caso, os deslocamentos nodais coincidem com os analíticos para a malha uniforme e a carga constante, mas a solução linear por partes não reproduz a curvatura entre os nós. O esforço normal do MEF é constante em cada elemento e coincide com o valor analítico no seu ponto médio; o diagrama analítico varia continuamente.
-    """)
+def _(A, E, F_peso, K, L, L_e, h8, mo, n_nos, np, plt, q, slide, x_nos):
+    # Solução por MEF e esforço normal em cada elemento: N = EA · du/dx
+    _u_mef = np.zeros(n_nos)
+    _u_mef[1:] = np.linalg.solve(K[1:, 1:], F_peso[1:])
+    _N_mef = E * A * np.diff(_u_mef) / L_e
+    _x_meio = (x_nos[:-1] + x_nos[1:]) / 2
+
+    _fig, _ax_normal = plt.subplots(1, 1, figsize=(8, 4.5))
+
+    # --- Direita: diagrama de N ---
+    _x = np.linspace(0, L, 101)
+    _N_exata = q * (L - _x)
+    _ax_normal.plot(_N_exata, _x, color='darkorange', label='Analítico')
+    _ax_normal.fill_betweenx(_x, 0, _N_exata, color='darkorange', alpha=0.2)
+    _ax_normal.stairs(_N_mef, x_nos, orientation='horizontal', baseline=None,
+                      color='dodgerblue', lw=2.5, label='MEF')
+    _ax_normal.set(xlabel='$N$ (N)', title='Esforço normal')
+    _ax_normal.grid(ls=':')
+    _ax_normal.legend(loc='upper right', fontsize=8)
+    _ax_normal.set_ylabel('$x$ [m]')
+
+    # Plot mesh vertically at x=0:
+    plt.plot(np.zeros_like(x_nos), x_nos, "o-", c="dodgerblue", lw=3, ms=8,
+             markerfacecolor="dodgerblue", markeredgecolor='k', label='Nós')
+
+    mo.vstack(
+        [
+            slide(h8),
+            mo.md(r"""
+
+    Observe os valores analíticos e de elementos finitos para o esforço normal:
+    """).style({"--eq-gap": "-0.5em"}), mo.center(_fig)
+        ]
+    )
 
 
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    ### 4.1. Comparação interativa entre malhas
+    return
 
-    Compare a solução analítica com a solução de elementos finitos, escolhendo entre 1 e 30 elementos no controle junto ao gráfico.
-    """)
+
+@app.cell
+def _(h8, mo, slide):
+    mo.vstack(
+        [
+            slide(h8),
+            mo.md(r"""E o que acontece se aumentarmos ou diminuirmos o número de elementos da malha?
+    """).style({"--eq-gap": "-0.5em"})
+        ]
+    )
+
+
+    return
 
 
 @app.cell
@@ -2244,18 +2554,21 @@ def _(mo):
         start=1,
         stop=30,
         step=1,
-        value=3,
+        value=5,
         debounce=True,
         show_value=True,
-        include_input=True,
-        label="Número de elementos da malha variável",
+        # include_input=True,
+        label="Número de elementos da malha: ",
     )
     return (n_comparacao,)
 
 
 @app.cell
 def _(
+    A,
     Basis,
+    BilinearForm,
+    E,
     ElementLineP1,
     L,
     MeshLine,
@@ -2263,9 +2576,12 @@ def _(
     condense,
     np,
     peso,
-    rigidez,
     solve,
 ):
+    @BilinearForm
+    def rigidez(u, v, w):
+        return E * A * u.grad[0] * v.grad[0]
+    
     def resolver_malha_comparacao(n_elementos):
         # Monta e resolve o problema de peso próprio para uma malha uniforme.
         malha = MeshLine(np.linspace(0, L, n_elementos + 1))
@@ -2298,27 +2614,32 @@ def _(
     mo,
     n_comparacao,
     nos_variavel,
+    np,
     plt,
     u_exato_cmp,
     u_variavel,
     x_exato_cmp,
 ):
-    fig_int, ax_int = plt.subplots(figsize=(10, 5))
+    fig_int, ax_int = plt.subplots(figsize=(9, 5))
+    _u_h = np.interp(x_exato_cmp, nos_variavel, u_variavel)
+    e_L2 = np.sqrt(np.trapezoid((_u_h - u_exato_cmp)**2, x_exato_cmp))
+    _e_rel = e_L2 / np.sqrt(np.trapezoid(u_exato_cmp**2, x_exato_cmp))
     ax_int.plot(x_exato_cmp, u_exato_cmp * 1000, 'k--', lw=2, label='Analítico')
     ax_int.plot(nos_variavel, u_variavel * 1000, color='darkorange', lw=1.5,
              marker='o', markersize=4, label=f'MEF: {n_comparacao.value} elementos')
     ax_int.set(xlabel='$x$ (m)', ylabel='Deslocamento (mm)', title='Deslocamento do cabo')
+    ax_int.text(0.98, 0.05,
+                rf"$\|e\|_{{L^2}}$ = {e_L2:.2e} m$^{{3/2}}$  (erro relativo: {_e_rel:.2%})",
+                transform=ax_int.transAxes, ha='right', va='bottom',
+                bbox=dict(boxstyle='round', fc='white', ec='0.7'))
     ax_int.grid(ls=':')
     ax_int.legend()
     fig_int.tight_layout()
-    mo.vstack([n_comparacao, mo.mpl.interactive(fig_int)])
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    O deslocamento do MEF é linear por trechos; ao aumentar o número de elementos, a solução se aproxima da curva analítica. Neste problema, os deslocamentos nos nós coincidem com os valores analíticos, salvo arredondamento numérico.
-    """)
+    mo.hstack([mo.vstack([n_comparacao, mo.mpl.interactive(fig_int)]), mo.md(r"""
+    <br>
+    - O deslocamento do MEF é linear por trechos
+    - Ao aumentar o número de elementos, a solução se aproxima da curva analítica
+    - Neste problema, os deslocamentos nos nós coincidem com os valores analíticos, tendo apenas diferenças de arredondamento numérico.""").style({"text-align": "left"})], widths=[3, 1])
 
 
 if __name__ == "__main__":
